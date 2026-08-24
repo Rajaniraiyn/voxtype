@@ -1152,6 +1152,7 @@ impl Daemon {
         streaming_handle: &mut Option<StreamHandle>,
         streaming_session: &mut Option<StreamingSession>,
         streaming_chain: &mut Option<Vec<Box<dyn TextOutput>>>,
+        output_was_handled: bool,
     ) {
         if let Some(mut c) = audio_capture.take() {
             let _ = c.stop().await;
@@ -1166,11 +1167,13 @@ impl Daemon {
         *streaming_session = None;
         *streaming_chain = None;
 
-        self.play_feedback(SoundEvent::TranscriptionComplete);
+        if output_was_handled {
+            self.play_feedback(SoundEvent::TranscriptionComplete);
 
-        if let Some(cmd) = &self.config.output.post_output_command {
-            if let Err(e) = output::run_hook(cmd, "post_output").await {
-                tracing::warn!("{}", e);
+            if let Some(cmd) = &self.config.output.post_output_command {
+                if let Err(e) = output::run_hook(cmd, "post_output").await {
+                    tracing::warn!("{}", e);
+                }
             }
         }
 
@@ -2537,14 +2540,15 @@ impl Daemon {
         // #450 — the silent v0.6.x to v0.7.0 wrapper-flip incident.
         self.warn_on_variant_mismatch();
 
-        // Streaming dictation types characters at the cursor while the user is
-        // still holding the PTT key. On Wayland compositors backed by libinput
-        // (Hyprland, Sway, River) those synthetic key events clobber the held-
-        // key state tracker, so the physical key release never fires bindrd and
-        // the daemon gets stuck in streaming. Force toggle activation when
-        // streaming is enabled. The user's config file is left untouched; this
-        // override only applies to the running daemon.
-        if self.config.streaming_active()
+        // Most streaming engines type while the user is still holding the PTT
+        // key. Those synthetic events can hide the physical release event from
+        // Wayland compositors. The GGUF backend is different: it decodes during
+        // recording but types only its corrected final transcript after stop,
+        // so push-to-talk remains safe for that build.
+        let types_partial_results = self.config.streaming_active()
+            && !(cfg!(feature = "parakeet-gguf")
+                && self.config.engine == crate::config::TranscriptionEngine::Parakeet);
+        if types_partial_results
             && self.config.hotkey.mode == crate::config::ActivationMode::PushToTalk
         {
             tracing::warn!(
@@ -2834,6 +2838,9 @@ impl Daemon {
         let mut streaming_handle: Option<StreamHandle> = None;
         let mut streaming_session: Option<StreamingSession> = None;
         let mut streaming_chain: Option<Vec<Box<dyn TextOutput>>> = None;
+        // The GGUF backend performs streaming inference but defers all output
+        // until its corrected final transcript is ready.
+        let mut buffered_streaming_final: Option<String> = None;
 
         loop {
             tokio::select! {
@@ -3775,7 +3782,12 @@ impl Daemon {
                             }
                         }
                         Some(StreamingEvent::Final { text, .. }) => {
-                            if let (Some(s), Some(chain)) =
+                            let buffer_until_stop = cfg!(feature = "parakeet-gguf")
+                                && self.config.engine
+                                    == crate::config::TranscriptionEngine::Parakeet;
+                            if buffer_until_stop {
+                                buffered_streaming_final = Some(text);
+                            } else if let (Some(s), Some(chain)) =
                                 (streaming_session.as_mut(), streaming_chain.as_ref())
                             {
                                 let pp = self.post_processor.as_ref();
@@ -3831,16 +3843,27 @@ impl Daemon {
                                 &mut streaming_handle,
                                 &mut streaming_session,
                                 &mut streaming_chain,
+                                true,
                             ).await;
                         }
                         Some(StreamingEvent::Ended) | None => {
+                            let final_text = buffered_streaming_final.take();
                             self.end_streaming(
                                 &mut state,
                                 &mut audio_capture,
                                 &mut streaming_handle,
                                 &mut streaming_session,
                                 &mut streaming_chain,
+                                final_text.is_none(),
                             ).await;
+                            if let Some(text) = final_text {
+                                // Use the ordinary completion path so word
+                                // replacements, spoken punctuation, profiles,
+                                // post-processing, output overrides, clipboard
+                                // fallback, hooks, and auto-submit all behave
+                                // exactly like non-streaming Voxtype.
+                                self.handle_transcription_result(&mut state, Ok(Ok(text))).await;
+                            }
                         }
                     }
                 }

@@ -74,8 +74,12 @@ streaming_chunk_secs = 0.56
 streaming_right_context_secs = 0.56
 ```
 
-The chunk and right context add 1.12 seconds of lookahead. The daemon keeps the
-model loaded so recording can start without a model-load delay.
+The chunk and right context add 1.12 seconds of lookahead. The model decodes
+chunks in memory while recording and uses later audio to correct earlier words.
+Voxtype sends only the corrected final transcript through its normal output
+fallback when recording stops. It does not type changing partial hypotheses at
+the cursor. The daemon keeps the model loaded so recording can start without a
+model-load delay.
 
 ## Remove
 

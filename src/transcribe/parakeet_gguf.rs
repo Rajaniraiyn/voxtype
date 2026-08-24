@@ -130,7 +130,6 @@ impl StreamingTranscriber for GgufParakeetTranscriber {
                 })?;
 
             let segment_id = 0;
-            let mut last_display = String::new();
             let mut cancelled = false;
 
             loop {
@@ -149,6 +148,10 @@ impl StreamingTranscriber for GgufParakeetTranscriber {
                     continue;
                 }
 
+                // Keep decoding as audio arrives, but do not type partial
+                // hypotheses. Parakeet can revise earlier words as more
+                // context arrives; only the finalized transcript is safe to
+                // send through Voxtype's output chain.
                 if let Err(error) = stream.feed(&chunk) {
                     let error = TranscribeError::InferenceFailed(format!(
                         "Parakeet GGUF streaming inference failed: {error}"
@@ -156,15 +159,6 @@ impl StreamingTranscriber for GgufParakeetTranscriber {
                     let _ = runtime.block_on(events_tx.send(StreamingEvent::Error(error)));
                     let _ = runtime.block_on(events_tx.send(StreamingEvent::Ended));
                     return Ok(());
-                }
-
-                let display = stream.text().display().trim().to_string();
-                if !display.is_empty() && display != last_display {
-                    last_display.clone_from(&display);
-                    let _ = runtime.block_on(events_tx.send(StreamingEvent::Partial {
-                        text: display,
-                        segment_id,
-                    }));
                 }
             }
 

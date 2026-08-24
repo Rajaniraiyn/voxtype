@@ -127,11 +127,10 @@ impl Default for Config {
 impl Config {
     /// Returns true if the active engine is configured for streaming output.
     ///
-    /// Used to decide whether to auto-promote push-to-talk to toggle activation:
-    /// streaming output types characters at the cursor while the user is still
-    /// holding the hotkey, which clobbers libinput's held-key state tracker on
-    /// Hyprland/Sway/River. New streaming backends plug into this gate without
-    /// editing the daemon.
+    /// Used when deciding whether push-to-talk must become toggle activation.
+    /// Backends that type partial results can interfere with held-key tracking
+    /// on Wayland. A backend that buffers results until stop may opt out in the
+    /// daemon.
     pub fn streaming_active(&self) -> bool {
         match self.engine {
             TranscriptionEngine::Parakeet => {
