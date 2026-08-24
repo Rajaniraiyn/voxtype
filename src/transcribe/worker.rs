@@ -16,8 +16,11 @@
 //! so perceived latency is just the transcription time.
 
 use crate::config::WhisperConfig;
+#[cfg(feature = "whisper")]
 use crate::transcribe::Transcriber;
+#[cfg(feature = "whisper")]
 use std::io::{self, Read, Write};
+#[cfg(feature = "whisper")]
 use ureq::serde_json;
 
 /// Ready signal sent after model is loaded
@@ -64,6 +67,7 @@ impl WorkerResponse {
 ///
 /// This is the main entry point called from `voxtype transcribe-worker`.
 /// It loads the model FIRST, signals ready, then waits for audio.
+#[cfg(feature = "whisper")]
 pub fn run_worker(config: &WhisperConfig) -> anyhow::Result<()> {
     let stdout = io::stdout();
     let mut stdout_lock = stdout.lock();
@@ -183,6 +187,12 @@ pub fn run_worker(config: &WhisperConfig) -> anyhow::Result<()> {
 }
 
 /// Write a JSON response to the given writer
+#[cfg(not(feature = "whisper"))]
+pub fn run_worker(_config: &WhisperConfig) -> anyhow::Result<()> {
+    anyhow::bail!("local Whisper support is not included in this inference-minimal build")
+}
+
+#[cfg(feature = "whisper")]
 fn write_response_to<W: Write>(writer: &mut W, response: WorkerResponse) {
     if let Ok(json) = serde_json::to_string(&response) {
         let _ = writeln!(writer, "{}", json);
@@ -190,7 +200,7 @@ fn write_response_to<W: Write>(writer: &mut W, response: WorkerResponse) {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "whisper"))]
 mod tests {
     use super::*;
 

@@ -71,9 +71,11 @@ pub fn engine_feature_compiled(name: &str) -> bool {
         return false;
     };
     match engine {
-        TranscriptionEngine::Whisper => true,
+        TranscriptionEngine::Whisper => cfg!(feature = "whisper"),
         TranscriptionEngine::Soniox => true,
-        TranscriptionEngine::Parakeet => cfg!(feature = "parakeet"),
+        TranscriptionEngine::Parakeet => {
+            cfg!(any(feature = "parakeet", feature = "parakeet-gguf"))
+        }
         TranscriptionEngine::Moonshine => cfg!(feature = "moonshine"),
         TranscriptionEngine::SenseVoice => cfg!(feature = "sensevoice"),
         TranscriptionEngine::Paraformer => cfg!(feature = "paraformer"),
@@ -150,8 +152,11 @@ mod tests {
     }
 
     #[test]
-    fn engine_feature_whisper_always_compiled() {
-        assert!(engine_feature_compiled("whisper"));
+    fn engine_feature_whisper_matches_build_feature() {
+        assert_eq!(
+            engine_feature_compiled("whisper"),
+            cfg!(feature = "whisper")
+        );
     }
 
     #[test]
@@ -169,6 +174,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "whisper")]
     #[test]
     fn set_engine_whisper_succeeds_against_full_config() {
         // Use the production default config so load_config's strict
@@ -187,6 +193,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "whisper")]
     #[test]
     fn set_engine_preserves_comments_and_adjacent_fields() {
         // ConfigEditor's round-trip is the exact mechanism the TUI uses;

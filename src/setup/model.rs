@@ -3,7 +3,7 @@
 use super::manifest::{ExpectedFile, ModelArtifact};
 use super::{print_failure, print_info, print_success, print_warning};
 use crate::config::{Config, TranscriptionEngine};
-use crate::transcribe::whisper::{get_model_filename, get_model_url};
+use crate::transcribe::whisper_model::{get_model_filename, get_model_url};
 use std::io::{self, Write};
 use std::path::Path;
 use std::process::Command;

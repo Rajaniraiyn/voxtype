@@ -12,14 +12,21 @@
 //! - Optionally Dolphin via ONNX Runtime (when `dolphin` feature is enabled)
 //! - Optionally Omnilingual via ONNX Runtime (when `omnilingual` feature is enabled)
 
+#[cfg(all(feature = "parakeet", feature = "parakeet-gguf"))]
+compile_error!("features `parakeet` and `parakeet-gguf` are mutually exclusive");
+
 pub mod cli;
+#[cfg(feature = "parakeet-gguf")]
+pub mod parakeet_gguf;
 #[cfg(feature = "parakeet")]
 pub mod parakeet_streaming;
 pub mod remote;
 pub mod soniox;
 pub mod streaming;
 pub mod subprocess;
+#[cfg(feature = "whisper")]
 pub mod whisper;
+pub mod whisper_model;
 pub mod worker;
 
 pub use streaming::{SegmentId, StreamHandle, StreamingEvent, StreamingTranscriber};
@@ -154,7 +161,18 @@ pub trait Transcriber: Send + Sync {
 pub fn create_transcriber(config: &Config) -> Result<Box<dyn Transcriber>, TranscribeError> {
     match config.engine {
         TranscriptionEngine::Whisper => create_whisper_transcriber(&config.whisper),
-        #[cfg(feature = "parakeet")]
+        #[cfg(feature = "parakeet-gguf")]
+        TranscriptionEngine::Parakeet => {
+            let parakeet_config = config.parakeet.as_ref().ok_or_else(|| {
+                TranscribeError::InitFailed(
+                    "Parakeet engine selected but [parakeet] config section is missing".to_string(),
+                )
+            })?;
+            Ok(Box::new(parakeet_gguf::GgufParakeetTranscriber::new(
+                parakeet_config,
+            )?))
+        }
+        #[cfg(all(feature = "parakeet", not(feature = "parakeet-gguf")))]
         TranscriptionEngine::Parakeet => {
             let parakeet_config = config.parakeet.as_ref().ok_or_else(|| {
                 TranscribeError::InitFailed(
@@ -171,9 +189,9 @@ pub fn create_transcriber(config: &Config) -> Result<Box<dyn Transcriber>, Trans
                 )?))
             }
         }
-        #[cfg(not(feature = "parakeet"))]
+        #[cfg(not(any(feature = "parakeet", feature = "parakeet-gguf")))]
         TranscriptionEngine::Parakeet => Err(TranscribeError::InitFailed(
-            "Parakeet engine requested but voxtype was not compiled with --features parakeet"
+            "Parakeet engine requested but voxtype was not compiled with a Parakeet backend"
                 .to_string(),
         )),
         #[cfg(feature = "moonshine")]
@@ -312,8 +330,18 @@ pub fn create_transcriber_with_config_path(
                     config_path,
                 )?))
             } else {
-                tracing::info!("Using local whisper transcription mode");
-                Ok(Box::new(whisper::WhisperTranscriber::new(config)?))
+                #[cfg(feature = "whisper")]
+                {
+                    tracing::info!("Using local whisper transcription mode");
+                    Ok(Box::new(whisper::WhisperTranscriber::new(config)?))
+                }
+                #[cfg(not(feature = "whisper"))]
+                {
+                    Err(TranscribeError::InitFailed(
+                        "local Whisper support is not included in this inference-minimal build"
+                            .to_string(),
+                    ))
+                }
             }
         }
         WhisperMode::Remote => {

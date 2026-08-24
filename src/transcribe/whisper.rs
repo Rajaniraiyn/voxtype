@@ -7,6 +7,7 @@
 //! - Auto-detect: Let Whisper detect from all ~99 supported languages
 //! - Constrained auto-detect: Detect from a user-specified subset of languages
 
+pub use super::whisper_model::{get_model_filename, get_model_url};
 use super::Transcriber;
 use crate::config::{Config, LanguageConfig, WhisperConfig};
 use crate::error::TranscribeError;
@@ -416,34 +417,6 @@ fn calculate_audio_ctx(duration_secs: f32) -> Option<i32> {
     } else {
         None
     }
-}
-
-/// Get the filename for a model
-pub fn get_model_filename(model: &str) -> String {
-    match model {
-        "tiny" => "ggml-tiny.bin",
-        "tiny.en" => "ggml-tiny.en.bin",
-        "base" => "ggml-base.bin",
-        "base.en" => "ggml-base.en.bin",
-        "small" => "ggml-small.bin",
-        "small.en" => "ggml-small.en.bin",
-        "medium" => "ggml-medium.bin",
-        "medium.en" => "ggml-medium.en.bin",
-        "large-v3" => "ggml-large-v3.bin",
-        "large-v3-turbo" => "ggml-large-v3-turbo.bin",
-        other => other,
-    }
-    .to_string()
-}
-
-/// Get the download URL for a model
-pub fn get_model_url(model: &str) -> String {
-    let filename = get_model_filename(model);
-
-    format!(
-        "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/{}",
-        filename
-    )
 }
 
 #[cfg(test)]

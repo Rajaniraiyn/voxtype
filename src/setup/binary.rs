@@ -694,10 +694,16 @@ fn variant_gpu_available(v: Variant, g: &Gpus) -> bool {
 /// that was actually compiled in (#383).
 pub fn compiled_features() -> Vec<&'static str> {
     let mut f = Vec::new();
-    // ASR engines. Whisper is unconditional and not a Cargo feature, so
-    // it never appears here; only optional engines are listed.
-    if cfg!(feature = "parakeet") {
+    // ASR engines. Machine-native builds may intentionally include only one
+    // local inference runtime.
+    if cfg!(feature = "whisper") {
+        f.push("whisper");
+    }
+    if cfg!(any(feature = "parakeet", feature = "parakeet-gguf")) {
         f.push("parakeet");
+    }
+    if cfg!(feature = "parakeet-gguf") {
+        f.push("parakeet-gguf");
     }
     if cfg!(feature = "moonshine") {
         f.push("moonshine");
@@ -1046,7 +1052,9 @@ mod tests {
                 }
             };
         }
+        require_feature_listed!("whisper");
         require_feature_listed!("parakeet");
+        require_feature_listed!("parakeet-gguf");
         require_feature_listed!("moonshine");
         require_feature_listed!("sensevoice");
         require_feature_listed!("paraformer");

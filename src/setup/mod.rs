@@ -707,7 +707,7 @@ pub async fn run_setup(
             None => &config.whisper.model,
         };
 
-        let model_filename = crate::transcribe::whisper::get_model_filename(model_name);
+        let model_filename = crate::transcribe::whisper_model::get_model_filename(model_name);
         let model_path = models_dir.join(&model_filename);
 
         if model_path.exists() {
@@ -876,7 +876,7 @@ pub async fn run_checks(config: &Config) -> anyhow::Result<()> {
     if config.engine == crate::config::TranscriptionEngine::Whisper {
         println!("\nWhisper Model:");
         let model_name = &config.whisper.model;
-        let model_filename = crate::transcribe::whisper::get_model_filename(model_name);
+        let model_filename = crate::transcribe::whisper_model::get_model_filename(model_name);
         let model_path = models_dir.join(&model_filename);
 
         if model_path.exists() {

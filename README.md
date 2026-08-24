@@ -68,6 +68,13 @@ sudo apt install wtype
 
 For the full per-distro dependency matrix (including GPU backends), see [docs/INSTALL.md](docs/INSTALL.md#build-dependencies-source-builds-only).
 
+### Omarchy machine-native build
+
+The `feature/transcribe-cpp-omarchy` branch has a reversible Omarchy drop-in
+for Parakeet Unified Q4 GGUF streaming. It builds for the local CPU in an
+isolated temporary Cargo environment, then removes all compiler downloads and
+build artifacts. See [docs/OMARCHY_NATIVE.md](docs/OMARCHY_NATIVE.md).
+
 ### Compositor Keybindings
 
 Voxtype works best with your compositor's native keybindings. Add these to your compositor config.

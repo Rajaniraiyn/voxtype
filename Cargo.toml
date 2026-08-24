@@ -79,11 +79,16 @@ sha2 = "0.10"
 # Audio playback (for feedback sounds)
 rodio = { version = "0.19", default-features = false, features = ["wav"] }
 
-# Whisper speech-to-text
-whisper-rs = "0.16.0"
+# Whisper speech-to-text. Optional so the Omarchy-native Parakeet build does
+# not compile or link a second inference runtime it never uses.
+whisper-rs = { version = "0.16.0", optional = true }
 
 # Parakeet speech-to-text (optional, ONNX-based)
 parakeet-rs = { version = "0.3.5", optional = true }
+
+# Native GGUF speech-to-text through transcribe.cpp. This is a separate
+# Parakeet implementation selected at compile time for the Omarchy-native build.
+transcribe-cpp = { version = "=0.2.2", optional = true, default-features = false }
 
 # ONNX-based ASR engines (Moonshine, SenseVoice, Paraformer, Dolphin, Omnilingual)
 ort = { version = "2.0.0-rc.12", optional = true, default-features = false, features = ["std", "ndarray", "api-24", "half"] }
@@ -160,7 +165,10 @@ nix = { version = "0.29", features = ["signal", "process"] }  # Unix signals for
 zbus = { version = "4", default-features = false, features = ["tokio"] }
 
 [features]
-default = []
+# Preserve upstream behavior for ordinary builds. The local Omarchy installer
+# passes --no-default-features and includes only parakeet-gguf.
+default = ["whisper"]
+whisper = ["dep:whisper-rs"]
 # OSD frontends. Each binary is gated on its own feature so users can
 # build only the rendering stack they need. Real GUI deps land in
 # Commits 4a/4b; the lists below grow then.
@@ -180,14 +188,18 @@ osd-native = [
     "dep:bytemuck",
 ]
 osd-gtk4 = ["dep:gtk4", "dep:gtk4-layer-shell", "dep:cairo-rs", "dep:glib"]
-gpu-vulkan = ["whisper-rs/vulkan"]
-gpu-cuda = ["whisper-rs/cuda"]
-gpu-metal = ["whisper-rs/metal"]
-gpu-hipblas = ["whisper-rs/hipblas"]
+gpu-vulkan = ["whisper", "whisper-rs/vulkan"]
+gpu-cuda = ["whisper", "whisper-rs/cuda"]
+gpu-metal = ["whisper", "whisper-rs/metal"]
+gpu-hipblas = ["whisper", "whisper-rs/hipblas"]
 # ML-based speaker diarization (uses ONNX for embedding extraction)
 ml-diarization = ["dep:ort", "dep:ndarray"]
 # Parakeet backend (ONNX-based, alternative to Whisper)
 parakeet = ["dep:parakeet-rs"]
+# Parakeet Unified GGUF through transcribe.cpp. Do not combine this with the
+# ONNX `parakeet` feature; the two features implement the same engine slot.
+parakeet-gguf = ["dep:transcribe-cpp"]
+parakeet-gguf-vulkan = ["parakeet-gguf", "transcribe-cpp/vulkan"]
 parakeet-cuda = ["parakeet", "parakeet-rs/cuda"]
 parakeet-tensorrt = ["parakeet", "parakeet-rs/tensorrt"]
 parakeet-migraphx = ["parakeet", "parakeet-rs/migraphx"]

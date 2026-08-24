@@ -154,13 +154,13 @@ impl ModelManager {
         let mut config = self.config.clone();
         config.model = model.to_string();
 
-        let transcriber = transcribe::whisper::WhisperTranscriber::new(&config)?;
+        let transcriber = create_local_whisper(&config)?;
         let is_primary = model == self.config.model;
 
         self.loaded_models.insert(
             model.to_string(),
             LoadedModel {
-                transcriber: Arc::new(transcriber),
+                transcriber,
                 last_used: Instant::now(),
                 is_primary,
             },
@@ -322,6 +322,20 @@ impl ModelManager {
             .map(|s| s.as_str())
             .collect()
     }
+}
+
+#[cfg(feature = "whisper")]
+fn create_local_whisper(config: &WhisperConfig) -> Result<Arc<dyn Transcriber>, TranscribeError> {
+    Ok(Arc::new(transcribe::whisper::WhisperTranscriber::new(
+        config,
+    )?))
+}
+
+#[cfg(not(feature = "whisper"))]
+fn create_local_whisper(_config: &WhisperConfig) -> Result<Arc<dyn Transcriber>, TranscribeError> {
+    Err(TranscribeError::InitFailed(
+        "local Whisper support is not included in this inference-minimal build".into(),
+    ))
 }
 
 #[cfg(test)]

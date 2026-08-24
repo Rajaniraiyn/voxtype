@@ -57,13 +57,11 @@ pub enum Remediation {
 /// Map a `TranscriptionEngine` to its required Cargo feature, or `None`
 /// for engines that have no compile-time gate.
 ///
-/// Whisper is unconditional in every variant (the engine itself is the
-/// reason whisper-rs is a non-optional dependency). Every other engine is
-/// behind a feature flag of the same name — so once Whisper is excluded
-/// the feature name is just the engine's canonical name.
+/// Every local engine is feature-gated in this fork so machine-native builds
+/// can contain one inference runtime. Soniox remains unconditional.
 pub fn required_feature(engine: TranscriptionEngine) -> Option<&'static str> {
     match engine {
-        TranscriptionEngine::Whisper => None,
+        TranscriptionEngine::Soniox => None,
         other => Some(other.name()),
     }
 }
@@ -152,10 +150,10 @@ mod tests {
     }
 
     #[test]
-    fn whisper_engine_never_mismatches() {
+    fn whisper_engine_matches_when_feature_is_compiled() {
         let inv = fake_inventory(
             InstallKind::Package,
-            vec![], // no ONNX features at all
+            vec!["whisper"],
             Variant::WhisperAvx2,
             Variant::OnnxAvx2,
         );
@@ -218,11 +216,12 @@ mod tests {
     }
 
     #[test]
-    fn every_non_whisper_engine_has_a_required_feature() {
+    fn every_local_engine_has_a_required_feature() {
         // Regression guard: if a new engine is added to TranscriptionEngine
         // without updating required_feature, this catches it before it
         // ships as a silent always-passes mismatch check.
         let engines = [
+            TranscriptionEngine::Whisper,
             TranscriptionEngine::Parakeet,
             TranscriptionEngine::Moonshine,
             TranscriptionEngine::SenseVoice,
@@ -230,7 +229,6 @@ mod tests {
             TranscriptionEngine::Dolphin,
             TranscriptionEngine::Omnilingual,
             TranscriptionEngine::Cohere,
-            TranscriptionEngine::Soniox,
         ];
         for e in engines {
             assert!(
@@ -239,6 +237,10 @@ mod tests {
                 e
             );
         }
-        assert_eq!(required_feature(TranscriptionEngine::Whisper), None);
+        assert_eq!(
+            required_feature(TranscriptionEngine::Whisper),
+            Some("whisper")
+        );
+        assert_eq!(required_feature(TranscriptionEngine::Soniox), None);
     }
 }
